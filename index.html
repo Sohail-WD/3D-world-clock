@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World Clock</title>
+<meta name="claude:search" content="A 3D world clock: a split-flap clock showing hours, minutes and seconds floats above a rotating globe whose day and night sides follow the real position of the Sun. Pick a city on the globe or from the list and the clock flips to that time zone, handling daylight saving and half-hour offsets. Similar to a world time map or airport departures board, with a 12/24-hour switch and full-screen mode.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="globe" aria-label="Globe showing day and night; drag to rotate, scroll to zoom"></canvas>
+<div id="labels"></div>
+<header class="top">
+  <div id="stage" class="stage" role="timer">
+    <div id="clock" class="clock"></div>
+  </div>
+  <h1 id="place">Your time</h1>
+  <p id="meta" class="meta"></p>
+</header>
+<footer class="bottom">
+  <p id="sun" class="sun"></p>
+  <nav id="cities" class="cities" aria-label="Cities"></nav>
+  <div class="tools"><button id="fmt" type="button">12-hour</button><button id="fs" type="button">Full screen</button></div>
+</footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
