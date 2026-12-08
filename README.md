@@ -2,6 +2,8 @@
 
 A 3D world clock: a split-flap clock floats above a globe whose day and night sides follow the **real position of the Sun**, computed live in the browser. Pick a city and the camera flies there while the clock flips to its local time.
 
+**Live demo: https://sohail-wd.github.io/3D-world-clock/**
+
 <!-- Add a screen recording here: docs/demo.gif -->
 
 ## Features
