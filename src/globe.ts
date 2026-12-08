@@ -4,7 +4,8 @@ import { geoEquirectangular, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import land110 from 'world-atlas/land-110m.json';
-import { latLonToXYZ, type LatLon } from './sun';
+import { moonPhase, moonPosition } from './moon';
+import { gmst, latLonToXYZ, subPoint, wrap180, type LatLon } from './sun';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const v3 = (p: LatLon, r = 1) => new THREE.Vector3(...latLonToXYZ(p)).multiplyScalar(r);
@@ -74,17 +75,48 @@ const atmoFrag = /* glsl */`
     gl_FragColor = vec4(vec3(0.35, 0.75, 0.82) * rim * lit, rim * lit);
   }`;
 
-export interface Globe { setSun(p: LatLon): void; focus(p: LatLon | null): void; frame(): void }
+// Procedural Moon: grey regolith, dark maria clustered on the near side, and craters.
+// Seeded so the Moon looks the same on every visit.
+function moonTexture(): THREE.CanvasTexture {
+  const W = 1024, H = 512;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d')!;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#a5a39d'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4000; i++) { // fine mottling
+    g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${0.03 + rnd() * 0.05})`;
+    g.fillRect(rnd() * W, rnd() * H, 2 + rnd() * 6, 2 + rnd() * 6);
+  }
+  for (let i = 0; i < 14; i++) { // maria, near u = 0.25 (the side that faces Earth)
+    const x = (0.12 + rnd() * 0.26) * W, y = (0.28 + rnd() * 0.42) * H, r = 30 + rnd() * 70;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, 'rgba(52,54,60,.75)'); grd.addColorStop(1, 'rgba(52,54,60,0)');
+    g.fillStyle = grd; g.beginPath(); g.ellipse(x, y, r * 1.3, r, 0, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 420; i++) { // craters: dark floor, bright rim
+    const x = rnd() * W, y = rnd() * H, r = 1.5 + rnd() ** 3 * 22;
+    g.fillStyle = 'rgba(40,40,44,.35)'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(235,232,225,.4)'; g.lineWidth = Math.max(1, r * 0.2);
+    g.beginPath(); g.arc(x + r * 0.15, y - r * 0.1, r, 0, Math.PI * 2); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
-export function createGlobe(canvas: HTMLCanvasElement, markers: (LatLon & { el: HTMLElement })[]): Globe {
+export interface Globe { setSun(p: LatLon): void; setMoon(date: Date): void; focus(p: LatLon | null): void; frame(): void }
+
+export function createGlobe(canvas: HTMLCanvasElement, markers: (LatLon & { el: HTMLElement })[], moonLabel: HTMLElement): Globe {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
-  camera.position.set(0, 0.8, 5.4);
+  camera.position.set(0, 0.8, 6.4);
 
   const controls = new OrbitControls(camera, canvas);
-  Object.assign(controls, { enablePan: false, enableDamping: true, dampingFactor: 0.06, minDistance: 2.4, maxDistance: 9, rotateSpeed: 0.5 });
+  Object.assign(controls, { enablePan: false, enableDamping: true, dampingFactor: 0.06, minDistance: 2.4, maxDistance: 10, rotateSpeed: 0.5 });
   controls.autoRotate = !reduceMotion;
   controls.autoRotateSpeed = 0.25;
 
@@ -111,8 +143,24 @@ export function createGlobe(canvas: HTMLCanvasElement, markers: (LatLon & { el: 
     const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff7a59 }));
     dot.position.copy(v3(m, 1.003));
     scene.add(dot);
-    return { ...m, pos: dot.position };
+    return { el: m.el, pos: dot.position };
   });
+
+  // The Moon. Its direction and phase are real; its distance is compressed about 30×
+  // (60 Earth radii → ~1.65) and its size enlarged slightly so both fit on one screen.
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 64, 32),
+    new THREE.MeshStandardMaterial({ map: moonTexture(), roughness: 1, metalness: 0 }));
+  const sunLight = new THREE.DirectionalLight(0xfff4e6, 3.2);
+  const earthshine = new THREE.AmbientLight(0x8fb4c8, 0.1);
+  scene.add(moon, sunLight, earthshine);
+  const orbit = new THREE.Line(new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: 0xc9d6dc, transparent: true, opacity: 0.22 }));
+  scene.add(orbit);
+  const subLunar = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 8), new THREE.MeshBasicMaterial({ color: 0xdfe8ff }));
+  scene.add(subLunar);
+  dots.push({ el: moonLabel, pos: subLunar.position });
+  const moonScale = (km: number) => 1.65 * km / 384_400;
+  let orbitDrawnAt = -Infinity;
 
   // Fly-to: rotate the camera direction toward a city, keeping the user's zoom.
   let flyTo: THREE.Vector3 | null = null;
@@ -131,7 +179,31 @@ export function createGlobe(canvas: HTMLCanvasElement, markers: (LatLon & { el: 
 
   const tmp = new THREE.Vector3();
   return {
-    setSun(p) { sunDir.value.copy(v3(p)); },
+    setSun(p) {
+      sunDir.value.copy(v3(p));
+      sunLight.position.copy(sunDir.value).multiplyScalar(50);
+    },
+    setMoon(date) {
+      const m = moonPosition(date);
+      moon.position.copy(v3(subPoint(date, m), moonScale(m.dist)));
+      moon.lookAt(0, 0, 0); // tidally locked: the near side (texture u = 0.25, +Z) always faces Earth
+      subLunar.position.copy(v3(subPoint(date, m), 1.004));
+      // Earthshine: sunlight bounced off Earth lights the Moon's night side, strongest
+      // near new moon, when Earth seen from the Moon is almost full.
+      earthshine.intensity = 0.08 + 0.55 * (1 - moonPhase(date).fraction);
+
+      // The orbit as it is in space right now: a month of positions, all placed with
+      // today's sidereal time, so Earth's spin does not smear it into a spiral.
+      if (date.getTime() - orbitDrawnAt > 60_000) {
+        orbitDrawnAt = date.getTime();
+        const g = gmst(date), pts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 180; i++) {
+          const p = moonPosition(new Date(date.getTime() + i / 180 * 27.32 * 86_400_000));
+          pts.push(v3({ lat: p.dec, lon: wrap180(p.ra - g) }, moonScale(p.dist)));
+        }
+        orbit.geometry.setFromPoints(pts);
+      }
+    },
     focus(p) {
       controls.autoRotate = !p && !reduceMotion;
       // Aim slightly above the city so it sits below the flip clock.

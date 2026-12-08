@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>World Clock</title>
-<meta name="claude:search" content="A 3D world clock: a split-flap clock showing hours, minutes and seconds floats above a rotating globe whose day and night sides follow the real position of the Sun. Pick a city on the globe or from the list and the clock flips to that time zone, handling daylight saving and half-hour offsets. Similar to a world time map or airport departures board, with a 12/24-hour switch and full-screen mode.">
+<meta name="claude:search" content="A 3D world clock: a split-flap clock showing hours, minutes and seconds floats above a rotating globe whose day and night sides follow the real position of the Sun, with the Moon orbiting in its true direction and phase. Pick a city on the globe or from the list and the clock flips to that time zone, handling daylight saving and half-hour offsets. Similar to a world time map or airport departures board, with a 12/24-hour switch and full-screen mode.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Inter:wght@400;500&display=swap" rel="stylesheet">
@@ -20,7 +20,10 @@
   <p id="meta" class="meta"></p>
 </header>
 <footer class="bottom">
-  <p id="sun" class="sun"></p>
+  <div class="sky">
+    <svg id="phase" viewBox="-1.1 -1.1 2.2 2.2" aria-hidden="true"></svg>
+    <div><p id="moonInfo" class="moon"></p><p id="rise"></p><p id="sun"></p></div>
+  </div>
   <nav id="cities" class="cities" aria-label="Cities"></nav>
   <div class="tools"><button id="fmt" type="button">12-hour</button><button id="fs" type="button">Full screen</button></div>
 </footer>

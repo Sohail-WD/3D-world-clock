@@ -31,4 +31,11 @@ export function dateLabel(date: Date, timeZone: string): string {
   })).format(date);
 }
 
-export const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+// "9:41 PM" or "21:41"
+export function shortTime(date: Date, timeZone: string, hour12: boolean): string {
+  return fmt(`s|${timeZone}|${hour12}`, () => new Intl.DateTimeFormat('en-US', {
+    timeZone, hour: hour12 ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: hour12 ? 'h12' : 'h23',
+  })).format(date);
+}
+
+export const localZone =() => Intl.DateTimeFormat().resolvedOptions().timeZone;
